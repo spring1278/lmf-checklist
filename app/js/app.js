@@ -386,18 +386,32 @@
     renderSections(data, recMap);
 
     // Scroll to target item if coming from search
-    if (state.targetCode) {
-      const code = state.targetCode;
-      state.targetCode = null;
-      setTimeout(() => {
-        const el = document.querySelector(`[data-item-code="${CSS.escape(code)}"]`);
-        if (el) {
-          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          el.classList.add('highlight-target');
-          setTimeout(() => el.classList.remove('highlight-target'), 2000);
-        }
-      }, 100);
+    if (state.targetCode) scrollToItem(state.targetCode);
+    state.targetCode = null;
+  }
+
+  // 검색 결과 클릭 시 해당 문항으로 이동.
+  // 기존엔 scrollIntoView({behavior:'smooth'})를 썼는데, 문항이 수백 개인 긴
+  // 목록(문서 높이 4만px+)에서는 smooth 스크롤이 자주 무시되어 목록 맨 위(첫 화면)에
+  // 그대로 머무르는 문제가 있었다. 아래처럼 (1)요소가 렌더될 때까지 재시도하고
+  // (2)절대 위치를 계산해 즉시 이동하며 (3)textarea 자동 높이 등 뒤늦은 레이아웃
+  // 변화까지 반영되도록 한 번 더 보정한다.
+  function scrollToItem(code, attempt = 0) {
+    const el = document.querySelector(`[data-item-code="${CSS.escape(code)}"]`);
+    if (!el) {
+      if (attempt < 15) setTimeout(() => scrollToItem(code, attempt + 1), 50);
+      return;
     }
+    const jump = () => {
+      const y = el.getBoundingClientRect().top + window.pageYOffset - (window.innerHeight / 2);
+      window.scrollTo(0, Math.max(0, y));
+    };
+    jump();
+    // 레이아웃이 최종 확정된 뒤 한 번 더 보정 (자동 높이 textarea 반영)
+    requestAnimationFrame(() => requestAnimationFrame(jump));
+    setTimeout(jump, 120);
+    el.classList.add('highlight-target');
+    setTimeout(() => el.classList.remove('highlight-target'), 2000);
   }
 
   function chip(f, label) {
